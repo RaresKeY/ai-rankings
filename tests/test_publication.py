@@ -118,6 +118,32 @@ class PublicationTests(unittest.TestCase):
                 saved=json.loads((root/'data/public/epoch.json').read_text())
                 self.assertEqual(saved['observations'][0]['benchmark_id'],old if expected=='error' else new)
 
+    def test_only_the_reviewed_mirrorcode_run_can_disappear(self):
+        bid = 'epoch-mirrorcode-0-1-196'
+        withdrawn = 'beEmcaWF8wxsWTLD5bMYxi'
+        for runs, remaining, expected in [
+            ([withdrawn], 4, 'ok'),
+            (['different-run'], 4, 'error'),
+            ([None], 4, 'error'),
+            ([withdrawn, 'different-run'], 8, 'error'),
+            ([withdrawn], 3, 'error'),
+        ]:
+            with self.subTest(runs=runs, remaining=remaining), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                current = pack('epoch')
+                row = current['observations'][0]
+                current['observations'] = [dict(row, model=str(i)) for i in range(remaining)]
+                previous = pack('epoch')
+                previous['benchmarks'].append(dict(previous['benchmarks'][0], id=bid))
+                previous['observations'] = current['observations'] + [
+                    dict(row, benchmark_id=bid, source_record_id=run) for run in runs
+                ]
+                write_pack(previous, root/'data/public')
+                status = refresh_public(root, {'arena': lambda f: pack('arena'), 'epoch': lambda f: current}, lambda: None)
+                self.assertEqual(status['sources'][1]['status'], expected)
+                saved = json.loads((root/'data/public/epoch.json').read_text())
+                self.assertEqual(saved, public_pack(current if expected == 'ok' else previous))
+
     def test_reviewed_replacement_keeps_other_loss_guards(self):
         old, new = next(iter(REVIEWED_REPLACEMENTS['epoch'].items()))
         for other_loss in [False, True]:

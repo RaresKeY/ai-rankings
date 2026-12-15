@@ -23,6 +23,12 @@ REVIEWED_REPLACEMENTS = {
     },
 }
 
+# Epoch removed the sole MirrorCode 0.1.196 run without a replacement.
+# Exempt just that record so a later run on the same version stays protected.
+REVIEWED_WITHDRAWALS = {
+    ('epoch', 'epoch-mirrorcode-0-1-196', 'beEmcaWF8wxsWTLD5bMYxi'),
+}
+
 
 class PublicFetcher(Fetcher):
     def __init__(self, *args, **kwargs):
@@ -80,7 +86,10 @@ def refresh_public(root=ROOT, collectors=None, fetch_factory=None):
             collect = collectors[provider] if collectors else importlib.import_module('adapters.'+provider).collect
             pack = public_pack(collect(fetch))
             if previous:
-                old_tests = {o['benchmark_id'] for o in previous['observations']}
+                old_tests = {
+                    o['benchmark_id'] for o in previous['observations']
+                    if (provider, o['benchmark_id'], o.get('source_record_id')) not in REVIEWED_WITHDRAWALS
+                }
                 new_tests = {o['benchmark_id'] for o in pack['observations']}
                 replacements = REVIEWED_REPLACEMENTS.get(provider, {})
                 missing = old_tests - new_tests

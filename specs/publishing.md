@@ -20,7 +20,12 @@ The updater restores the last deployed approved snapshots, requests only approve
 
 Arena refreshes use its official dataset manifest and complete native Parquet shards, pinned together with the license README to the manifest's exact commit. The stdlib-only flat-table reader rejects unsupported encodings, nested schemas, incomplete shard sets, bad page sizes/checksums and mismatched row counts. This avoids the dataset viewer's failed `text` indexing job (HTTP 501, resource spike termination), which otherwise drops all 29 text categories. Only the observed official `us.aws.cdn.hf.co` resolve redirect is added to the HTTPS origin allowlist. The old rows API reader remains available for reference comparisons.
 
-One reviewed Epoch replacement is allowed by `REVIEWED_REPLACEMENTS` in `scripts/refresh_public.py`: SpireClimb Slay the Spire 1 Ascension 20 Heart version `0.3.3_24156a4` was absent from the official run CSV on 2026-11-15; version `0.3.3_cd56aef` is published instead. The old version's seven observations are not merged into the successor. Its absence is accepted only while the exact successor has approved observations. Other missing test IDs and the 20% count-loss check still reject the import; failure messages name the missing IDs.
+The public updater records two reviewed changes to [Epoch's official run CSV](https://epoch.ai/data/benchmarks.csv) in `scripts/refresh_public.py`.
+
+- `REVIEWED_REPLACEMENTS` permits SpireClimb Slay the Spire 1 Ascension 20 Heart version `0.3.3_24156a4` to disappear only while its successor `0.3.3_cd56aef` has approved observations. The change was verified on 2026-11-15. The seven old observations stay separate from the successor.
+- `REVIEWED_WITHDRAWALS` identifies the sole MirrorCode `0.1.196` run `beEmcaWF8wxsWTLD5bMYxi` in the November 30 snapshot. Both the run and version were absent on 2026-12-15. The exception applies only to that provider, benchmark ID and run ID. It neither drops an incoming result nor assigns a score to another version.
+
+Any other missing populated test still rejects the import and appears in the error message. The 20% loss check counts all previous observations, including reviewed withdrawals.
 
 The generated gh-pages branch retains one current snapshot to bound binary history. `scripts/publish_pages.py` validates output hashes and destination, then pushes with an explicit expected old SHA. Only this generated branch is replaced. It explicitly requests a Pages build through the REST API because GITHUB_TOKEN pushes do not automatically trigger Pages builds. Source history is preserved. GitHub may delay schedules or disable them after 60 days without repository activity; the Actions page supports manual runs.
 

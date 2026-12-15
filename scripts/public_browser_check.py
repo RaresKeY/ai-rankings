@@ -32,6 +32,16 @@ def check(url):
         report={'url':url,'initial':cdp.evaluate("({rows:__rankings.rows.length,providers:[...new Set(__rankings.index.data.observations.map(o=>o.provider))],text:document.body.innerText.slice(0,250)})")}
         assert sorted(report['initial']['providers'])==['arena','epoch']
         cdp.screenshot('public-ranking')
+        assert cdp.evaluate("document.querySelector('.lead .points').textContent.length > 0")
+        cdp.evaluate("document.querySelector('.lead').click()")
+        assert cdp.evaluate("!!document.querySelector('.show-inspector .evidence-item a')")
+        cdp.evaluate("document.querySelector('#inspector [data-action=inspector]').click()")
+        cdp.evaluate("document.querySelector('[data-action=filters]').click()")
+        assert cdp.evaluate("document.activeElement.id === 'model-query'")
+        cdp.evaluate("document.querySelector('.sidebar [data-action=dismiss]').click()")
+        cdp.evaluate("document.querySelector('[data-layout=vertical]').click()")
+        assert cdp.evaluate("!!document.querySelector('#main svg.chart')")
+        cdp.evaluate("document.querySelector('[data-layout=horizontal]').click()")
         for view in ['frontier','matrix','compare','timeline','sensitivity','distribution','benchmarks','sources','data','method','charts']:
             cdp.evaluate(f'__rankings.set({{view:{json.dumps(view)}}})')
             assert cdp.evaluate('Boolean(document.querySelector("h1"))')
@@ -54,6 +64,7 @@ def check(url):
         cdp.evaluate("__rankings.set({view:'rankings',showNav:false,showInspector:false})")
         report['mobile']=cdp.evaluate('({width:innerWidth,scroll:document.body.scrollWidth})')
         assert report['mobile']['width']==report['mobile']['scroll']
+        assert cdp.evaluate("Array.from(document.querySelectorAll('.lead .points')).every(el => el.getBoundingClientRect().right <= innerWidth)")
         cdp.screenshot('public-mobile')
         report['gpu']=cdp.evaluate("(()=>{const gl=document.createElement('canvas').getContext('webgl');const e=gl.getExtension('WEBGL_debug_renderer_info');return gl.getParameter(e.UNMASKED_RENDERER_WEBGL)})()")
         report['exceptions']=[e for e in cdp.events if e.get('method')=='Runtime.exceptionThrown']

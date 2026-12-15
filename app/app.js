@@ -52,9 +52,9 @@ const providerNames = {
   swebench: "SWE-bench",
 };
 const colors = {
-  "OpenAI": "#c6c6c6",
-  "Anthropic": "#d99073",
-  "Google": "#82bfa0",
+  "OpenAI": "#8950e6",
+  "Anthropic": "#f0471b",
+  "Google": "#2875ec",
   "Meta": "#79aaf0",
   "Moonshot AI": "#c5a9e7",
   "xAI": "#ac9bed",
@@ -175,7 +175,6 @@ const defaults = {
   sensitivityTarget: "",
   showNav: false,
   showInspector: false,
-  hideInspector: false,
   sourceChart: "",
   chartPath: "",
   chartY: "",
@@ -330,7 +329,7 @@ function sidebar() {
       ),
     ),
   ].sort();
-  return `<aside class="sidebar quiet-scroll"><div class="nav-label">Charts</div>${
+  return `<aside class="sidebar quiet-scroll" aria-label="Explore"><div class="pane-title">Explore<button data-action="dismiss" aria-label="Close navigation">×</button></div><div class="view-list"><div class="nav-label">Charts</div>${
     views.slice(0, 8).map(([id, label]) =>
       `<button class="nav-item ${
         state.view === id ? "active" : ""
@@ -342,10 +341,10 @@ function sidebar() {
         state.view === id ? "active" : ""
       }" data-view="${id}">${icon(id)}${label}</button>`
     ).join("")
-  }<div class="divider"></div><div class="nav-label">Model filters</div><div class="field"><input id="model-query" type="search" aria-label="Search models" placeholder="Find a model…" value="${
+  }<div class="divider"></div></div><div class="nav-label">Model filters</div><button class="clear" data-action="reset-filters">Reset filters</button><div class="field"><input id="model-query" type="search" aria-label="Search models" placeholder="Find a model…" value="${
     esc(state.query)
-  }"></div><label for="lab">Lab</label><div class="field">${
-    select("lab", labs, state.lab, "All labs")
+  }"></div><label for="drawer-lab">Lab</label><div class="field">${
+    select("drawer-lab", labs, state.lab, "All labs")
   }</div><label for="access">Weights</label><div class="field">${
     select(
       "access",
@@ -387,27 +386,52 @@ function sidebar() {
         sourceMark(id)
       }${name}</span><span>${count}</span></div>`;
     }).join("")
-  }</aside>`;
+  }<div class="inline-actions"><button data-action="share">Copy link</button><button data-action="export">Export CSV</button><button class="primary" data-action="dismiss">Done</button></div></aside>`;
 }
 function shell() {
+  const links = [
+    ["rankings", "Rankings"],
+    ["benchmarks", "Benchmarks"],
+    ["compare", "Compare"],
+    ["timeline", "Timeline"],
+    ["sources", "Sources"],
+  ];
+  const open = state.showNav || state.showInspector;
   return `<div class="shell ${state.showNav ? "show-nav" : ""} ${
     state.showInspector ? "show-inspector" : ""
-  } ${
-    state.hideInspector ? "full-width" : ""
-  }"><header class="topbar"><button class="icon-button quiet-button nav-toggle" data-action="nav" aria-label="Toggle navigation">☰</button><div class="brand"><img src="icon.svg" alt="">AI Rankings</div><span class="spacer"></span><span id="refresh-indicator" class="refresh-date small muted">${refreshLabel()}</span><button class="quiet-button share-button" data-action="share" title="Copy a link containing these settings">Copy view link</button><button class="export-button" data-action="export">Export CSV</button><button class="icon-button" data-action="inspector" title="Toggle controls and evidence" aria-label="Toggle controls and evidence">☷</button></header>${sidebar()}<main class="main quiet-scroll" id="main"></main><aside class="inspector quiet-scroll" id="inspector"></aside><footer class="statusbar"><span>${
-    fmt(index.data.models.length, 0)
-  } models · ${
-    fmt(index.data.benchmarks.filter((b) => b.observation_count).length, 0)
-  } tests & slices · ${
-    fmt(index.data.observations.length, 0)
-  } observations</span><span>${
-    native() ? "Original source scale" : "Custom weighted score"
-  } · ${
-    state.group === "models"
-      ? "Best reported per model/test"
-      : "Matched effort + agent"
-  }</span></footer></div>`;
+  }">
+    <header class="topbar" ${open ? "inert" : ""}>
+      <button class="brand" data-view="rankings"><img src="icon.svg" alt="">AI Rankings</button>
+      <nav>${
+    links.map(([id, label]) =>
+      `<button data-view="${id}" ${
+        state.view === id ? 'aria-current="page"' : ""
+      }>${label}</button>`
+    ).join("")
+  }</nav>
+      <button class="nav-toggle" data-action="nav" aria-label="All views and filters"><span>Explore</span> ☰</button>
+      <span class="spacer"></span>
+      ${
+    state.view === "rankings"
+      ? ""
+      : `<span class="refresh-date muted small" id="refresh-indicator">${refreshLabel()}</span>`
+  }
+      <button class="share-button" data-action="share">Copy link</button>
+      <button class="export-button" data-action="export">↓ CSV</button>
+      <button class="primary" data-action="inspector">Test mix <b>${selectedTests().length}</b></button>
+    </header>
+    ${
+    open
+      ? '<button data-action="dismiss" class="scrim" tabindex="-1" aria-label="Close panel"></button>'
+      : ""
+  }
+    ${sidebar()}<main class="main quiet-scroll" id="main" ${
+    open ? "inert" : ""
+  }></main>
+    <aside class="inspector quiet-scroll" id="inspector" aria-label="Tests and evidence"></aside>
+    </div>`;
 }
+
 function head(title, description, extra = "") {
   if (
     ["sources", "benchmarks", "charts", "data", "method"].includes(state.view)
@@ -502,12 +526,23 @@ function render() {
     paneScroll = $("#inspector")?.scrollTop || 0;
   rows = rank(index, state);
   rowMap = new Map(rows.map((r) => [r.key, r]));
+  const drawerScroll = $(".sidebar")?.scrollTop || 0;
   $("#app").innerHTML = shell();
+  $(".sidebar").scrollTop = drawerScroll;
   $("#main").innerHTML = renderMain();
   $("#inspector").innerHTML = inspector();
   $("#main").scrollTop = scroll;
   $("#inspector").scrollTop = paneScroll;
-  if (focus && document.getElementById(focus)) {
+  if (state.showNav || state.showInspector) {
+    const drawer = $(state.showNav ? ".sidebar" : "#inspector");
+    if (!drawer.contains(document.getElementById(focus))) {
+      drawer.querySelector("button").focus({ preventScroll: true });
+    }
+  }
+  if (
+    focus && document.getElementById(focus) &&
+    !document.getElementById(focus).closest("[inert]")
+  ) {
     document.getElementById(focus).focus({ preventScroll: true });
     try {
       document.getElementById(focus).setSelectionRange(selection, selection);
@@ -538,45 +573,186 @@ function renderMain() {
   };
   return (renderers[state.view] || rankingView)();
 }
+// Decorative mesh, independent of benchmark scores.
+function landscape() {
+  const ridge = (x, y, a, b, w, h) =>
+    Math.exp(-(((x - a) / w) ** 2 + ((y - b) / h) ** 2));
+  function point(i, j) {
+    const x = i / 96, y = j / 38;
+    const z = 151 * ridge(x, y, .58, .47, .115, .28) +
+      76 * ridge(x, y, .34, .69, .14, .22) +
+      85 * ridge(x, y, .91, .29, .2, .29) +
+      39 * ridge(x, y, .73, .85, .12, .19) +
+      10 * Math.sin(x * 23 + y * 6) * Math.sin(y * 5);
+    return `${(850 * x - 142 * y).toFixed(1)},${
+      (139 + 119 * y - 62 * x - z).toFixed(1)
+    }`;
+  }
+  const lines = (a, b, flip) =>
+    Array.from(
+      { length: a + 1 },
+      (_, i) =>
+        "M" + Array.from({ length: b + 1 }, (_, j) =>
+          flip ? point(j, i) : point(i, j)).join(" "),
+    ).join("");
+  return `<svg class="terrain" viewBox="0 -22 720 266" preserveAspectRatio="none" aria-hidden="true"><path d="${
+    lines(96, 38, false) + lines(38, 96, true)
+  }"/></svg>`;
+}
+const terrain = landscape();
+
+function monogram(lab) {
+  const marks = {
+    Anthropic: Array.from(
+      { length: 12 },
+      (_, i) =>
+        `<path transform="rotate(${i * 30} 16 16)" d="M14 1h4l-1 15h-2Z"/>`,
+    ).join(""),
+    OpenAI: Array.from(
+      { length: 6 },
+      (_, i) =>
+        `<rect transform="rotate(${
+          i * 60
+        } 16 16)" x="9" y="2" width="14" height="19" rx="7" stroke="currentColor" stroke-width="2" fill="none"/>`,
+    ).join(""),
+    Google: '<path d="M16 0Q17 15 32 16Q17 17 16 32Q15 17 0 16Q15 15 16 0"/>',
+  };
+  return `<svg viewBox="0 0 32 32" aria-hidden="true" fill="currentColor">${
+    Object.hasOwn(marks, lab)
+      ? marks[lab]
+      : `<circle cx="16" cy="16" r="15"/><text x="16" y="21" font-size="15" text-anchor="middle" fill="white">${
+        esc(lab.slice(0, 1))
+      }</text>`
+  }</svg>`;
+}
+
+function leaderboard(items) {
+  const limits = items.flatMap((r) => {
+    const o = observation(r);
+    return native()
+      ? [value(r), o?.ci_low, o?.ci_high].filter(finite)
+      : [value(r)];
+  });
+  const min = Math.min(0, ...limits), max = Math.max(0, ...limits);
+  const x = (n) => 100 * (n - min) / (max - min || 1);
+  const zero = x(0);
+  return `<div class="leaders"><div class="lead-grid lead-head"><span>#</span><span>Model</span>
+    <span>${esc(native() ? primary().name : "Weighted score")} <small>· ${
+    native() && !primary().higher_is_better ? "Lower" : "Higher"
+  } is better</small></span>
+    <span>Score</span><span></span></div>
+    ${
+    items.map((r) => {
+      const o = observation(r), end = x(value(r));
+      const interval = native() && finite(o?.ci_low) && finite(o?.ci_high);
+      const detail = interval
+        ? `<i style="left:${x(o.ci_low)}%;width:${
+          x(o.ci_high) - x(o.ci_low)
+        }%"></i>`
+        : "";
+      return `<button class="lead-grid lead" data-row="${
+        esc(r.key)
+      }" style="--ink:${color(r)}">
+        <span class="place">${r.rank}</span>
+        <span class="identity">${monogram(r.model.lab)}<span><strong>${
+        esc(r.model.name)
+      }</strong>
+        <small>${esc(r.model.lab)}${
+        state.group === "models" ? "" : " · " +
+          esc(
+            [o?.effort, o?.harness, o?.inference_provider].filter(Boolean)
+              .join(" · "),
+          )
+      }</small></span></span>
+        <span class="measure"><span class="rail"><b style="left:${
+        Math.min(zero, end)
+      }%;width:${Math.abs(end - zero)}%"></b>${detail}</span>
+        ${
+        interval
+          ? `<small>${fmt(o.ci_low, 2)} – ${fmt(o.ci_high, 2)} ${
+            esc(o.ci_kind || "interval")
+          }</small>`
+          : ""
+      }</span>
+        <strong class="points">${fmt(value(r), 2)}${
+        unit() === "%" ? "%" : ""
+      }</strong><span class="arrow">›</span></button>`;
+    }).join("")
+  }</div>`;
+}
+
 function rankingView() {
-  const title = native() ? primary().name : "Weighted ranking";
-  return head(
-    title,
-    native()
-      ? (primary().description ||
-        "Published evaluation results with source attribution.")
-      : "Scores calculated from the selected tests and weights. Click a result for its source measurements.",
-  ) +
-    commonToolbar(
-      `<div class="segmented"><button data-layout="horizontal" class="${
-        state.layout === "horizontal" ? "active" : ""
-      }" title="Horizontal bars">Bars</button><button data-layout="vertical" class="${
-        state.layout === "vertical" ? "active" : ""
-      }" title="Vertical bars">Columns</button></div><button class="quiet-button" data-action="svg" title="Download the chart as SVG">↓ SVG</button>`,
-    ) + (!rows.length
+  const items = rows.slice(0, state.limit);
+  const simple = state.layout === "horizontal" && (native() || !state.stacked);
+  const labs = [...new Set(index.data.models.map((m) => m.lab))].sort();
+  const tests = index.data.benchmarks.filter((b) => b.observation_count);
+  const filtered =
+    ["access", "effort", "country", "since", "modality", "deprecated"].filter(
+      (k) => state[k],
+    ).length;
+  return `<section class="overview">${terrain}<h1>Model rankings</h1>
+    <p>Compare AI models across published benchmarks. <br>Choose a test or build your own weighted ranking.</p>
+    <div class="facts"><span><b>${
+    fmt(index.data.models.length)
+  }</b> models</span><span><b>${fmt(tests.length)}</b> tests</span><span><b>${
+    fmt(index.data.observations.length)
+  }</b> results</span><span id="refresh-indicator">${refreshLabel()}</span></div></section>
+    <div class="filters"><label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="query" type="search" placeholder="Search models…" aria-label="Search models" value="${
+    esc(state.query)
+  }"></label>
+    ${
+    select(
+      "quick-test",
+      tests.map((b) => [b.id, b.name]),
+      native() ? primary().id : "",
+      "Custom ranking",
+      'aria-label="Benchmark"',
+    )
+  }
+    ${select("lab", labs, state.lab, "All labs", 'aria-label="Lab"')}
+    <button data-action="filters">☷ &nbsp;Filters${
+    filtered ? " (" + filtered + ")" : ""
+  }</button>
+    <div class="segmented">${
+    ["horizontal", "vertical"].map((layout, i) =>
+      `<button data-layout="${layout}" aria-label="${
+        i ? "Columns" : "Bars"
+      }" title="${i ? "Columns" : "Bars"}" class="${
+        state.layout === layout ? "active" : ""
+      }"><svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18"><path transform="rotate(${
+        i ? -90 : 0
+      } 10 10)" d="M2 3h16v3H2zM2 9h12v3H2zM2 15h8v3H2z"/></svg></button>`
+    ).join("")
+  }</div></div>
+    <div class="meta"><span>${rows.length} matching ${
+    state.group === "models" ? "models" : "configurations"
+  }</span>
+    ${
+    !native()
+      ? `<label class="small-check"><input id="stacked" type="checkbox" ${
+        state.stacked ? "checked" : ""
+      }>Test contributions</label>`
+      : ""
+  }
+    <span class="spacer"></span><label>Color ${
+    select("color", [["lab", "Lab"], ["source", "Evaluator"]], state.color)
+  }</label>
+    <label>Show ${
+    select("limit", [10, 15, 25, 40, 60, 100], state.limit)
+  }</label><button data-action="svg">↓ SVG</button></div>
+    ${
+    !items.length
       ? empty(
         "No models meet this selection",
-        "Try fewer tests, a lower coverage threshold, or different model filters.",
+        "Try fewer tests or different filters.",
       )
-      : `<div class="chart-wrap"><div class="chart-title"><div><h3>${
-        native() ? "Published " + unit() : "Weighted normalized score"
-      }</h3><p>${rows.length} matching ${
-        state.group === "models"
-          ? "models · best reported per test"
-          : "configurations"
-      } · ${
-        primary()?.higher_is_better === false && native() ? "Lower" : "Higher"
-      } is better</p></div><label class="small muted">Color ${
-        select("color", [["lab", "Lab"], ["source", "Evaluator"]], state.color)
-      }</label>${
-        !native()
-          ? `<label class="small-check"><input id="stacked" type="checkbox" ${
-            state.stacked ? "checked" : ""
-          }>Test contributions</label>`
-          : ""
-      }</div>${barChart(rows.slice(0, state.limit))}</div>${
-        state.stacked && !native() ? contributionLegend() : legend()
-      }${note()}${table(rows.slice(0, state.limit))}`);
+      : (simple
+        ? leaderboard(items)
+        : `<div class="chart-wrap">${barChart(items)}</div>${
+          state.stacked && !native() ? contributionLegend() : legend()
+        }`) +
+        note() + table(items)
+  }`;
 }
 function contributionRects(row, ids, x, y, thickness, scale, vertical) {
   let offset = 0;
@@ -1176,7 +1352,7 @@ function sensitivityView() {
       }<p class="chart-note">The endpoints remove the other tests at 100%. Coverage rules apply at every step, so a missing result can make a model disappear. The 0% endpoint uses a tiny positive weight to keep the selected-test coverage cohort stable.</p>`
       : empty(
         "Select two or more tests",
-        "Add tests in the right pane, then inspect how changing one weight changes the ranking.",
+        "Add tests in Test mix, then inspect how changing one weight changes the ranking.",
       ));
 }
 function sensitivityChart(runs, chosen) {
@@ -2047,6 +2223,7 @@ function openTest(id) {
     selectedObservation: null,
     page: 0,
     showNav: false,
+    showInspector: false,
   });
   $("#main").scrollTop = 0;
 }
@@ -2092,8 +2269,8 @@ function inspectRow(key) {
     selected: key,
     selectedObservation: null,
     inspectorTab: "evidence",
-    hideInspector: false,
-    showInspector: innerWidth < 920,
+    showInspector: true,
+    showNav: false,
   });
 }
 function inspectObservation(id) {
@@ -2101,8 +2278,8 @@ function inspectObservation(id) {
     selected: null,
     selectedObservation: id,
     inspectorTab: "evidence",
-    hideInspector: false,
-    showInspector: innerWidth < 920,
+    showInspector: true,
+    showNav: false,
   });
 }
 function download(name, text, type) {
@@ -2185,7 +2362,12 @@ function exportCSV() {
   toast("Exported scores with source attribution.");
 }
 function exportSVG() {
-  const original = $("#main svg.chart");
+  let original = $("#main svg.chart");
+  if ($(".leaders")) {
+    const template = document.createElement("template");
+    template.innerHTML = barChart(rows.slice(0, state.limit));
+    original = template.content.firstElementChild;
+  }
   if (!original) return toast("This view has no SVG chart.");
   const svg = original.cloneNode(true);
   const metadata = document.createElementNS(
@@ -2321,7 +2503,12 @@ document.addEventListener("click", async (event) => {
   if (!target) return;
   if (target.dataset.compare) return;
   if (target.dataset.view) {
-    set({ view: target.dataset.view, page: 0, showNav: false });
+    set({
+      view: target.dataset.view,
+      page: 0,
+      showNav: false,
+      showInspector: false,
+    });
     $("#main").scrollTop = 0;
     return;
   }
@@ -2377,11 +2564,20 @@ document.addEventListener("click", async (event) => {
     return;
   }
   const action = target.dataset.action;
-  if (action === "nav") set({ showNav: !state.showNav });
+  if (action === "nav" || action === "filters") {
+    set({ showNav: true, showInspector: false });
+    if (action === "filters") {
+      $(".sidebar").scrollTop = $(".view-list").offsetHeight;
+      $("#model-query").focus({ preventScroll: true });
+    }
+  }
+  if (action === "dismiss") set({ showNav: false, showInspector: false });
   if (action === "inspector") {
-    if (innerWidth < 920) {
-      set({ showInspector: !state.showInspector, hideInspector: false });
-    } else set({ hideInspector: !state.hideInspector });
+    set({
+      showInspector: !state.showInspector,
+      showNav: false,
+      inspectorTab: "weights",
+    });
   }
   if (action === "reset-filters") {
     set({
@@ -2392,6 +2588,7 @@ document.addEventListener("click", async (event) => {
       country: "",
       modality: "",
       since: "",
+      deprecated: false,
       benchSearch: "",
       benchProvider: "",
       benchCategory: "",
@@ -2448,6 +2645,11 @@ document.addEventListener("change", (event) => {
     set({ weights: { ...state.weights } });
     return;
   }
+  if (t.id === "drawer-lab") return set({ lab: t.value });
+  if (t.id === "quick-test" && !t.value) {
+    set({ showInspector: true, inspectorTab: "weights" });
+    return;
+  }
   if (t.id === "quick-test" && t.value) {
     openTest(t.value);
     return;
@@ -2460,6 +2662,7 @@ document.addEventListener("change", (event) => {
     set({ coverage: clamp(+t.value || 0, 0, 100) });
     return;
   }
+  if (t.id === "query") return;
   if (t.id in defaults || ["chartSearch"].includes(t.id)) {
     let v = t.type === "checkbox" ? t.checked : t.value;
     if (["limit", "coverage"].includes(t.id)) v = +v;
@@ -2491,6 +2694,7 @@ document.addEventListener("input", (event) => {
   const t = event.target,
     keys = {
       "model-query": "query",
+      query: "query",
       "add-search": "addSearch",
       benchSearch: "benchSearch",
       chartSearch: "chartSearch",
